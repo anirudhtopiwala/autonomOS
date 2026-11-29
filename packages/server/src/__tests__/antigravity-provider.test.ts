@@ -1,5 +1,5 @@
 /**
- * Antigravity CLI (`agy`) provider — ADR-162.
+ * Antigravity CLI (`agy`) provider — ADR-164.
  *
  * The event mapping and the trust notice are checked against REAL agy 1.5.14
  * output: `agy-hook-events.json` is the raw stdin of every hook in one

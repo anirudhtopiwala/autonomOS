@@ -975,7 +975,7 @@ export async function runServer(argv: readonly string[]): Promise<void> {
       }
     }
     // Same constraint for Antigravity: its autonomOS entry in agy's global
-    // hooks.json / mcp_config.json bakes in both planes (ADR-162).
+    // hooks.json / mcp_config.json bakes in both planes (ADR-164).
     if (isProviderInstalled("antigravity")) {
       try {
         writeAntigravityConfig(CHANNEL_SERVER_SCRIPT);

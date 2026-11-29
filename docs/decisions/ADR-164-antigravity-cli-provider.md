@@ -1,4 +1,4 @@
-## ADR-162: Antigravity CLI provider
+## ADR-164: Antigravity CLI provider
 
 - **Date:** 2026-11-23
 - **Decided by:** Anirudh Topiwala (contributor) + Claude Code, in a contributor session; for maintainer review in the PR.

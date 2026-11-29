@@ -2,7 +2,7 @@
  * Antigravity CLI provider (`agy`) — Google's successor to Gemini CLI for
  * personal accounts. Gemini CLI stopped serving Google AI Pro, Ultra and
  * free-tier personal accounts on 2026-06-18; Antigravity CLI is where those
- * plans run now. See ADR-162. Everything below was measured on agy 1.5.14.
+ * plans run now. See ADR-164. Everything below was measured on agy 1.5.14.
  *
  * Key differences from Gemini CLI:
  * - Hooks + MCP can't be pointed at a per-process file: agy reads them from

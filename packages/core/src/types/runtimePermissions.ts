@@ -255,7 +255,7 @@ export const RUNTIME_PERMISSIONS: Readonly<
       },
     ],
   },
-  // Measured on agy 1.5.14 (ADR-162). Both axes are settings.json keys applied
+  // Measured on agy 1.5.14 (ADR-164). Both axes are settings.json keys applied
   // per spawn through `--settings` (never saved): `--settings` REJECTS an
   // unknown value at startup, while `--mode` silently ignores one and runs
   // whatever the account's default is (auto, on a personal account).
