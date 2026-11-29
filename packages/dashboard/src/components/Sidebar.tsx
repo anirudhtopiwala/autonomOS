@@ -373,10 +373,12 @@ export function Sidebar() {
     orgStatus === "error" ||
     (sessions.length > 0 && hierarchyTree.length === 0);
 
-  // Collapsed state for hierarchy groups (manager name → collapsed)
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
-    new Set(),
-  );
+  // Collapsed state for hierarchy groups (lowercased manager name). Remembered
+  // per browser like the Org Chart's folded teams, so a lead you folded stays
+  // folded across reloads. Storage can throw (private window, blocked site
+  // data): then it just starts expanded.
+  const [collapsedGroups, setCollapsedGroups] =
+    useState<Set<string>>(loadCollapsedTeams);
 
   // Publish the RENDERED agent-row order (ADR-066): the mod+digit shortcuts
   // switch to sidebarRowOrder[n-1] and the hold-badges number the same list,
@@ -411,6 +413,7 @@ export function Sidebar() {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
       else next.add(name);
+      saveCollapsedTeams(next);
       return next;
     });
   };
@@ -1341,6 +1344,9 @@ interface SessionRowProps {
   borderColor?: string;
   /** Callback when the left border zone is clicked (e.g. expand/collapse) */
   onBorderClick?: () => void;
+  /** A lead's team (hierarchy view, rows with reports only): draws the
+   *  visible ▸/▾ toggle, and a "+N" count while the team is folded. */
+  team?: TeamToggle;
   /** Override left padding (used by hierarchy tree-line layout) */
   paddingLeftOverride?: number;
   draggable?: boolean;
@@ -1420,6 +1426,7 @@ const SessionRowBody = React.memo(function SessionRowBody({
   accent,
   status,
   currentTool,
+  hiddenTeamCount = 0,
 }: {
   name: string;
   pendingHandoffCount?: number;
@@ -1434,6 +1441,8 @@ const SessionRowBody = React.memo(function SessionRowBody({
   accent: string;
   status: AgentStatus;
   currentTool?: string;
+  /** Agents folded away under this lead (0 = none hidden). */
+  hiddenTeamCount?: number;
 }) {
   // The shared clock can be up to a tick behind a row that JUST became active;
   // clamp so that row reads as fresh (age 0), not as a negative "skewed" age.
@@ -1448,6 +1457,9 @@ const SessionRowBody = React.memo(function SessionRowBody({
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-1">
         <span className="flex-1 truncate text-xs">{name}</span>
+        {hiddenTeamCount > 0 && (
+          <TeamCountChip count={hiddenTeamCount} page={page} />
+        )}
         {/* Hand-off pending badge (ADR-094): messages queued for human
               hand-delivery to this manual-queue (Gemini) agent. Gold accent
               (theme yellow), NOT a status color — independent of the status
@@ -1572,6 +1584,7 @@ function SessionRow({
   indent,
   borderColor,
   onBorderClick,
+  team,
   paddingLeftOverride,
   draggable: isDraggable,
   onDragStart,
@@ -1712,6 +1725,9 @@ function SessionRow({
       ) : (
         <AgentStatusIcon status={status} size={14} />
       )}
+      {/* After the icon, not before it: the tree guides are anchored to the
+          icon's center, so the icon must not move. */}
+      {team && <TeamToggleButton team={team} name={s.name} page={page} />}
       <SessionRowBody
         name={s.name}
         pendingHandoffCount={s.pendingHandoffCount}
@@ -1724,6 +1740,7 @@ function SessionRow({
         accent={accent}
         status={status}
         currentTool={agentState?.currentTool}
+        hiddenTeamCount={team?.collapsed ? team.size : 0}
       />
       {onTogglePin && (
         <button
@@ -1906,6 +1923,7 @@ function DragGhostRow({
   accent,
   height,
   paddingLeft,
+  teamCount = 0,
 }: {
   session: SessionInfo;
   status: AgentStatus;
@@ -1914,6 +1932,8 @@ function DragGhostRow({
   accent: string;
   height: number;
   paddingLeft: number;
+  /** A dragged lead's team size: its reports move with it, so say so. */
+  teamCount?: number;
 }) {
   // Grow the gap on first mount (0 → height): the surrounding rows reflow with
   // it, so the gap opens smoothly. A stable key keeps ONE instance as the drag
@@ -1955,6 +1975,7 @@ function DragGhostRow({
       <span className="flex-1 truncate text-xs" style={{ color: page.fg }}>
         {session.name}
       </span>
+      {teamCount > 0 && <TeamCountChip count={teamCount} page={page} />}
     </div>
   );
 }
@@ -2000,6 +2021,143 @@ function hierGroupGeom(
 
 /** The slide-apart ghost preview for a hierarchy sibling, indented to its depth
  *  so it lines up with the group whose gap it fills. */
+// ── Lead teams: fold toggle, "+N" count, team drag image ────────────────
+
+/** A lead row's team: whether it's folded, how many agents it holds (the
+ *  whole subtree, not just direct reports), and the fold toggle. */
+interface TeamToggle {
+  collapsed: boolean;
+  size: number;
+  onToggle: () => void;
+}
+
+/** Every agent under `node` (its whole subtree, excluding `node` itself). */
+export function countTeam(node: SidebarHierarchyNode): number {
+  let n = 0;
+  for (const c of node.children) n += 1 + countTeam(c);
+  return n;
+}
+
+/** The visible ▸/▾ fold toggle on a lead row. A real button: its click never
+ *  reaches the row (which opens the lead's terminal), and it never starts a
+ *  row drag. */
+function TeamToggleButton({
+  team,
+  name,
+  page,
+}: {
+  team: TeamToggle;
+  name: string;
+  page: PageTheme;
+}) {
+  const label = `${team.collapsed ? "Show" : "Hide"} ${name}'s team (${team.size} ${team.size === 1 ? "agent" : "agents"})`;
+  return (
+    <button
+      type="button"
+      data-testid="team-toggle"
+      draggable={false}
+      aria-expanded={!team.collapsed}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        team.onToggle();
+      }}
+      onKeyDown={(e) => {
+        // The row answers Enter by opening the terminal; keep Enter/Space on
+        // the toggle for the toggle.
+        if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+      }}
+      className="shrink-0 flex items-center justify-center rounded cursor-pointer hover:brightness-150"
+      style={{
+        width: 14,
+        height: 14,
+        padding: 0,
+        border: "none",
+        background: "transparent",
+        color: page.statusFg,
+      }}
+    >
+      <Codicon
+        name={team.collapsed ? "chevron-right" : "chevron-down"}
+        size={12}
+      />
+    </button>
+  );
+}
+
+/** "+N": how many agents a folded lead (or a dragged lead) carries. */
+function TeamCountChip({ count, page }: { count: number; page: PageTheme }) {
+  return (
+    <span
+      data-testid="team-count"
+      className="shrink-0 text-[10px] leading-[14px]"
+      style={{
+        color: page.statusFg,
+        border: `1px solid ${page.statusFg}66`,
+        borderRadius: 999,
+        padding: "0 5px",
+      }}
+      title={`${count} ${count === 1 ? "agent" : "agents"} in this team`}
+    >
+      +{count}
+    </span>
+  );
+}
+
+/** The cursor-side drag image for a lead: "<name>  +N", so it's visible from
+ *  the first pixel that the team moves with it (the browser's default image
+ *  is the lead's row alone). The element only has to exist while
+ *  setDragImage snapshots it. */
+function setTeamDragImage(
+  e: React.DragEvent,
+  name: string,
+  teamSize: number,
+  page: PageTheme,
+): void {
+  const dt = e.dataTransfer;
+  if (!dt || typeof dt.setDragImage !== "function") return;
+  const el = document.createElement("div");
+  el.textContent = `${name}  +${teamSize} ${teamSize === 1 ? "agent" : "agents"}`;
+  Object.assign(el.style, {
+    position: "fixed",
+    top: "-1000px",
+    left: "0",
+    padding: "4px 10px",
+    font: "12px system-ui, sans-serif",
+    color: page.fg,
+    background: page.bg,
+    border: `1px solid ${page.border}`,
+    borderRadius: "5px",
+    whiteSpace: "nowrap",
+  });
+  document.body.appendChild(el);
+  dt.setDragImage(el, 12, 12);
+  setTimeout(() => el.remove(), 0);
+}
+
+const COLLAPSED_TEAMS_KEY = "autonomos.sidebar.collapsedTeams";
+
+function loadCollapsedTeams(): Set<string> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_TEAMS_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(
+      Array.isArray(v) ? v.filter((x) => typeof x === "string") : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function saveCollapsedTeams(s: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(COLLAPSED_TEAMS_KEY, JSON.stringify([...s]));
+  } catch {
+    // Storage unavailable: folding still works for this page load.
+  }
+}
+
 function HierGhost({
   node,
   depth,
@@ -2028,6 +2186,7 @@ function HierGhost({
       accent={accent}
       height={height}
       paddingLeft={depth > 0 ? treePaddingLeft(depth) : 9}
+      teamCount={countTeam(node)}
     />
   );
 }
@@ -2173,6 +2332,18 @@ function HierarchyNodeRow({
   const nodeName = node.org.name ?? "";
   const isCollapsed = collapsedGroups.has(nodeName.toLowerCase());
   const hasChildren = node.children.length > 0;
+  const teamSize = hasChildren ? countTeam(node) : 0;
+  const team: TeamToggle | undefined = hasChildren
+    ? {
+        collapsed: isCollapsed,
+        size: teamSize,
+        onToggle: () => toggleCollapsed(nodeName.toLowerCase()),
+      }
+    : undefined;
+  // A lead dragged away takes its whole team: the reorder commit moves the
+  // lead within its parent's order and the team renders under it, so dim the
+  // team with the lead while the drag is away from its slot.
+  const teamDraggedAway = hasChildren && isDragOrigin && !isDropLandingHere;
 
   const lineColor = `${page.statusFg}55`;
   const rowPaddingLeft = depth > 0 ? treePaddingLeft(depth) : 9;
@@ -2236,11 +2407,13 @@ function HierarchyNodeRow({
                 ? () => toggleCollapsed(nodeName.toLowerCase())
                 : undefined
             }
+            team={team}
             paddingLeftOverride={rowPaddingLeft}
             draggable
             onDragStart={(e, _idx, pane) => {
               hierDrag.current = { group: groupKey, idx: indexInGroup };
               onHierDragStart(); // freeze the tree so polls can't shift rows
+              if (teamSize > 0) setTeamDragImage(e, s.name, teamSize, page);
               // Carry the pane so it can be dropped into the dockview layout as a
               // tab/split (same as flat view). In-sidebar reorder uses the
               // hierDrag ref above, so it's unaffected by the data type.
@@ -2303,9 +2476,15 @@ function HierarchyNodeRow({
             }
           >
             <AgentStatusIcon status="stopped" size={14} />
+            {team && (
+              <TeamToggleButton team={team} name={nodeName} page={page} />
+            )}
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1">
                 <span className="flex-1 truncate text-xs">{node.org.name}</span>
+                {team?.collapsed && (
+                  <TeamCountChip count={team.size} page={page} />
+                )}
                 <span
                   className="shrink-0 text-[10px]"
                   style={{ color: page.statusFg }}
@@ -2387,7 +2566,15 @@ function HierarchyNodeRow({
             );
           });
           if (geom.boundary === node.children.length && ghost) out.push(ghost);
-          return out;
+          return (
+            <div
+              data-testid="hier-team"
+              data-team-of={nodeName}
+              style={teamDraggedAway ? { opacity: 0.4 } : undefined}
+            >
+              {out}
+            </div>
+          );
         })()}
     </>
   );
