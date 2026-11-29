@@ -24940,7 +24940,7 @@ function getServerVersion() {
 // packages/server/src/mcp/tools.ts
 var TOOL_CREATE_AGENT = {
   name: "create_agent",
-  description: "Create a new agent \u2014 a dedicated CLI session with a name, context, and optional task. Defaults to Claude Code; set `provider` to spawn a Codex or Gemini agent instead.",
+  description: "Create a new agent \u2014 a dedicated CLI session with a name, context, and optional task. Defaults to Claude Code; set `provider` to spawn a Codex, Gemini or Antigravity agent instead.",
   inputSchema: {
     type: "object",
     properties: {
@@ -24980,7 +24980,7 @@ var TOOL_CREATE_AGENT = {
         // Deliberately free text, not an enum: the valid values depend on
         // `provider` (JSON Schema can't key one on the other). The server
         // rejects a bad value with that runtime's valid values.
-        description: "The agent's permission in its runtime's OWN values (ADR-115) \u2014 requires `provider`. Omit to use the operator's default for that runtime (on a resume: keep the agent's current setting). Examples \u2014 claude-code: `acceptEdits`; codex: `approval_policy=never sandbox_mode=danger-full-access`; gemini-cli: `auto_edit`. An invalid value is rejected with the runtime's valid values."
+        description: "The agent's permission in its runtime's OWN values (ADR-115) \u2014 requires `provider`. Omit to use the operator's default for that runtime (on a resume: keep the agent's current setting). Examples \u2014 claude-code: `acceptEdits`; codex: `approval_policy=never sandbox_mode=danger-full-access`; gemini-cli: `auto_edit`; antigravity: `agentMode=accept-edits`. An invalid value is rejected with the runtime's valid values."
       },
       template: {
         type: "string",
@@ -24996,8 +24996,8 @@ var TOOL_CREATE_AGENT = {
       },
       provider: {
         type: "string",
-        enum: ["claude-code", "codex", "gemini-cli"],
-        description: "Agent runtime/CLI to spawn (default: 'claude-code'). 'codex' = OpenAI Codex CLI, 'gemini-cli' = Google Gemini CLI. The chosen CLI must be installed on the host."
+        enum: ["claude-code", "codex", "gemini-cli", "antigravity"],
+        description: "Agent runtime/CLI to spawn (default: 'claude-code'). 'codex' = OpenAI Codex CLI, 'gemini-cli' = Google Gemini CLI, 'antigravity' = Google Antigravity CLI (agy). The chosen CLI must be installed on the host."
       },
       envPreset: {
         type: "string",
@@ -25335,7 +25335,7 @@ var TOOL_CREATE_ENV_PRESET = {
       },
       provider: {
         type: "string",
-        enum: ["claude-code", "codex", "gemini-cli"],
+        enum: ["claude-code", "codex", "gemini-cli", "antigravity"],
         description: "Base provider this override targets (default 'claude-code')."
       },
       label: {
@@ -25366,7 +25366,7 @@ var TOOL_UPDATE_ENV_PRESET = {
       description: { type: "string" },
       provider: {
         type: "string",
-        enum: ["claude-code", "codex", "gemini-cli"]
+        enum: ["claude-code", "codex", "gemini-cli", "antigravity"]
       },
       label: { type: "string" },
       env: {
